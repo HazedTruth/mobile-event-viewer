@@ -121,8 +121,9 @@ Two separate tracks:
 
 ## H. Additional execution models and backends
 
-* **Storage:** a SQLite `ProjectStores` adapter (needs Node ≥ 22.5 for `node:sqlite`; the
-  devcontainer is currently `node:20`, so bump the image or use `better-sqlite3`). It must pass
+* **Storage:** a SQLite `ProjectStores` adapter using the built-in `node:sqlite`
+  (available now that the project targets Node ≥ 22.5; still flagged experimental in Node 22,
+  so keep it behind the `ProjectStores` interface). It must pass
   the same integration suite as the fs store, so parameterize the tests by store factory.
 * **Runtimes:** alternative ECS implementations (e.g. archetype/columnar storage for 100k+
   entities), external execution adapters, and opt-in sandboxed scripting for systems, which
@@ -139,5 +140,5 @@ Two separate tracks:
   (`node --test --experimental-test-coverage`), and the number of supported ops and transition types.
 * **Shared test kit:** for every model, a contract test suite that checks that step equals
   replay, that step is deterministic, and that rollback on failure works.
-* **Environment:** Plan.md assumes Node 22, but the container runs Node 20. Upgrade the
-  devcontainer before H (SQLite) or E (if tooling requires it).
+* **Environment:** done. The devcontainer, `engines`, `@types/node` and the TS target are on
+  Node 22, matching Plan.md. The benchmark baseline was re-recorded on Node 22.

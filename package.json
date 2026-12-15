@@ -5,7 +5,7 @@
   "type": "module",
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   },
   "bin": {
     "sde": "dist/src/app/cli.js"
@@ -19,7 +19,7 @@
     "bench": "npm run build && node --expose-gc dist/bench/bench.js"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
+    "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
   }
 }

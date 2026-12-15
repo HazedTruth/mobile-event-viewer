@@ -139,5 +139,5 @@ Known costs at v0.2:
 * **Every event is held in memory.** The fs store caches each log in full once it has been read
   (about 0.35 KB per event, so roughly 0.9 GB per 2.4M events). This is the main scalability
   limit; see the Roadmap.
-* **A tick costs about 7 µs per entity**, split roughly evenly between the step and JSON
-  serialization, plus about 2 ms of fsync per committed batch.
+* **A tick costs about 3.6 µs per entity** on Node 22 (about 7 µs on Node 20), split roughly
+  evenly between the step and JSON serialization, plus about 2 ms of fsync per committed batch.
