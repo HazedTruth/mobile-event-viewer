@@ -3,3 +3,4 @@ dist/
 .data/
 *.tsbuildinfo
 bench/results/
+.devcontainer/
