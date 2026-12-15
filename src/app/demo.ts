@@ -3,6 +3,7 @@ import { deepEqual, diffJson, type DiffEntry } from '../core/json.js';
 import { createProject } from '../core/project/project.js';
 import { defaultRegistry } from '../models/index.js';
 import type { EcsDefinitions, EcsInput, EcsState } from '../models/ecs/types.js';
+import { runEcsTicks } from '../models/ecs/run.js';
 import type { ProjectStores } from '../persistence/types.js';
 
 /** The Plan.md §2.7 / §10 example: a Player with Position and Velocity moved by MovementSystem. */
@@ -26,10 +27,11 @@ export const movementDefinitions: EcsDefinitions = {
 
 export type EcsEngine = Engine<EcsDefinitions, EcsState, EcsInput>;
 
+/** Run ticks (batched) and return the new head state; throws if a tick fails. */
 export async function runTicks(engine: EcsEngine, branch: string, ticks: number): Promise<EcsState> {
-  let state = await engine.state(branch);
-  for (let i = 0; i < ticks; i++) state = (await engine.dispatch(branch, { kind: 'tick' })).state;
-  return state;
+  const r = await runEcsTicks(engine, branch, ticks);
+  if (r.error) throw r.error;
+  return r.state;
 }
 
 export interface DemoCheck {

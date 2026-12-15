@@ -4,10 +4,10 @@ import { Engine } from '../execution/engine.js';
 import type { ModelRegistry } from '../execution/registry.js';
 import { MAIN_BRANCH } from '../history/history.js';
 import { newProjectId } from '../ids.js';
-import { deepClone, isPlainObject } from '../json.js';
+import { deepClone, deepEqual, isPlainObject } from '../json.js';
 import { memoryStores } from '../../persistence/memory/index.js';
 import type { BranchMeta, ProjectStores } from '../../persistence/types.js';
-import type { Project } from './project.js';
+import { revisionOf, type Project } from './project.js';
 
 export const BUNDLE_FORMAT = 'sde-project-bundle';
 export const BUNDLE_VERSION = 1;
@@ -19,6 +19,8 @@ export interface ProjectBundle {
   project: Project;
   branches: BranchMeta[];
   events: Record<string, EventRecord[]>;
+  /** Archived definitions by revision (optional for bundles from v0.1). */
+  revisions?: Record<string, unknown>;
 }
 
 export async function exportBundle(stores: ProjectStores): Promise<ProjectBundle> {
@@ -26,7 +28,9 @@ export async function exportBundle(stores: ProjectStores): Promise<ProjectBundle
   const branches = (await stores.branches.list()).sort((a, b) => a.id.localeCompare(b.id));
   const events: Record<string, EventRecord[]> = {};
   for (const b of branches) events[b.id] = await stores.events.read(b.id);
-  return { format: BUNDLE_FORMAT, formatVersion: BUNDLE_VERSION, project, branches, events };
+  const revisions: Record<string, unknown> = {};
+  for (const rev of await stores.project.listRevisions()) revisions[rev] = await stores.project.loadRevision(rev);
+  return { format: BUNDLE_FORMAT, formatVersion: BUNDLE_VERSION, project, branches, events, revisions };
 }
 
 /**
@@ -44,13 +48,39 @@ export async function importBundle(
   Engine.checkProject(project, registry);
 
   const order = topoSortBranches(bundle.branches);
-  const scratch = memoryStores();
-  await loadInto(scratch, project, order, bundle.events);
-  const engine = await Engine.open(registry, scratch);
+  const model = registry.get(project.model);
   const issues: Issue[] = [];
+
+  // Every archived revision must itself be valid; the current one must match the project.
+  const currentRev = revisionOf(project);
+  const revisions = new Map<number, unknown>([[currentRev, project.definitions]]);
+  for (const [key, defs] of Object.entries(bundle.revisions ?? {})) {
+    const rev = Number(key);
+    if (!Number.isSafeInteger(rev) || rev < 1 || rev > currentRev) {
+      issues.push({ path: `revisions.${key}`, message: `invalid revision (project is at revision ${currentRev})` });
+      continue;
+    }
+    if (rev === currentRev) {
+      if (!deepEqual(defs, project.definitions)) issues.push({ path: `revisions.${key}`, message: 'differs from the project definitions' });
+      continue;
+    }
+    issues.push(...model.validateDefinitions(defs).map((i) => ({ ...i, path: `revisions.${key}.${i.path}` })));
+    revisions.set(rev, defs);
+  }
+  assertNoIssues(issues, 'Bundle definitions are invalid');
+
+  const scratch = memoryStores();
+  await loadInto(scratch, project, order, bundle.events, revisions);
+  const engine = await Engine.open(registry, scratch);
   for (const b of order) {
     for (const ev of bundle.events[b.id] ?? []) {
-      issues.push(...engine.model.validateEvent(project.definitions, ev).map((i) => ({ ...i, path: `events.${b.id}#${ev.seq}.${i.path}` })));
+      // Validate each event against the definitions it was produced under.
+      const defs = ev.rev === undefined ? project.definitions : revisions.get(ev.rev);
+      if (defs === undefined) {
+        issues.push({ path: `events.${b.id}#${ev.seq}.rev`, message: `definitions revision ${ev.rev} is not in the bundle` });
+        continue;
+      }
+      issues.push(...engine.model.validateEvent(defs, ev).map((i) => ({ ...i, path: `events.${b.id}#${ev.seq}.${i.path}` })));
     }
     try {
       const state = await engine.history.replayFromScratch(b.id);
@@ -63,13 +93,14 @@ export async function importBundle(
   assertNoIssues(issues, 'Bundle history is invalid');
 
   if ((await target.branches.list()).length > 0) throw new ValidationError([{ path: '', message: 'target already contains a project' }], 'Cannot import');
-  await loadInto(target, project, order, bundle.events);
+  await loadInto(target, project, order, bundle.events, revisions);
   const imported = await Engine.open(registry, target);
   for (const b of order) await imported.history.snapshot(b.id);
   return imported;
 }
 
-async function loadInto(stores: ProjectStores, project: Project, branches: BranchMeta[], events: Record<string, EventRecord[]>) {
+async function loadInto(stores: ProjectStores, project: Project, branches: BranchMeta[], events: Record<string, EventRecord[]>, revisions: Map<number, unknown>) {
+  for (const [rev, defs] of revisions) await stores.project.saveRevision(rev, defs);
   await stores.project.save(project);
   for (const b of branches) await stores.branches.put(b);
   for (const b of branches) {
@@ -85,6 +116,7 @@ function checkBundleShape(input: unknown): ProjectBundle {
   if (input.formatVersion !== BUNDLE_VERSION) issues.push({ path: 'formatVersion', message: `unsupported bundle version ${String(input.formatVersion)}` });
   if (!Array.isArray(input.branches)) issues.push({ path: 'branches', message: 'must be an array' });
   if (!isPlainObject(input.events)) issues.push({ path: 'events', message: 'must be an object of branch -> events' });
+  if (input.revisions !== undefined && !isPlainObject(input.revisions)) issues.push({ path: 'revisions', message: 'must be an object of revision -> definitions' });
   assertNoIssues(issues, 'Invalid bundle');
   const b = input as unknown as ProjectBundle;
   for (const [branch, recs] of Object.entries(b.events)) {

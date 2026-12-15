@@ -8,16 +8,39 @@ import { buildComponentValue, fieldDef, validateDefinitions, validateEvent, vali
 
 type Payload<T extends EcsEventPayload['type']> = Omit<Extract<EcsEventPayload, { type: T }>, 'type'>;
 
-/** Collects events while applying them to a working copy, so `state` always equals replay. */
+/**
+ * Collects events while applying them to a working copy, so `state` always equals replay.
+ *
+ * Copy-on-write: the working state starts as a shallow copy of the entity map that shares entity
+ * objects with the input state. An entity is copied (two levels: entity -> component objects)
+ * the first time an event touches it. `apply` only ever replaces field values, never mutates
+ * them in place, so sharing deeper values is safe.
+ */
 class Tx {
   readonly events: NewEvent[] = [];
   readonly trace: unknown[] = [];
-  constructor(readonly state: EcsState, readonly tick: number) {}
+  readonly state: EcsState;
+  private owned = new Set<string>();
+  constructor(base: EcsState, readonly tick: number) {
+    this.state = { tick: base.tick, nextEntity: base.nextEntity, entities: { ...base.entities } };
+  }
   emit<T extends EcsEventPayload['type']>(type: T, payload: Payload<T>): void {
     const event: NewEvent = { type, category: type === 'TickCompleted' ? 'execution' : 'mutation', tick: this.tick, payload };
+    const entity = (payload as { entity?: string }).entity;
+    if (entity !== undefined && !this.owned.has(entity)) {
+      const shared = this.state.entities[entity];
+      if (shared) this.state.entities[entity] = copyEntity(shared);
+      this.owned.add(entity);
+    }
     ecsModel.apply(this.state, event);
     this.events.push(event);
   }
+}
+
+function copyEntity(e: Record<string, ComponentValue>): Record<string, ComponentValue> {
+  const out: Record<string, ComponentValue> = {};
+  for (const c in e) out[c] = { ...e[c] };
+  return out;
 }
 
 export const ecsModel: ExecutionModel<EcsDefinitions, EcsState, EcsInput> = {
@@ -32,7 +55,7 @@ export const ecsModel: ExecutionModel<EcsDefinitions, EcsState, EcsInput> = {
   clockOf: (state) => state.tick,
 
   step(defs, state, input): StepResult<EcsState> {
-    const tx = new Tx(deepClone(state), input.kind === 'tick' ? state.tick + 1 : state.tick);
+    const tx = new Tx(state, input.kind === 'tick' ? state.tick + 1 : state.tick);
     if (input.kind === 'tick') runTick(defs, tx);
     else applyInput(defs, tx, input);
     return { events: tx.events, state: tx.state, trace: tx.trace };
@@ -59,7 +82,7 @@ export const ecsModel: ExecutionModel<EcsDefinitions, EcsState, EcsInput> = {
       case 'FieldSet': {
         const comp = entityOrThrow(state, p.entity as string)[p.component as string];
         if (!comp) throw new ExecutionError(`Entity ${String(p.entity)} has no component ${String(p.component)}`);
-        comp[p.field as string] = deepClone(p.value);
+        comp[p.field as string] = cloneValue(p.value);
         return;
       }
       case 'TickCompleted':
@@ -70,6 +93,11 @@ export const ecsModel: ExecutionModel<EcsDefinitions, EcsState, EcsInput> = {
     }
   },
 };
+
+/** Primitives need no copy; structuredClone is comparatively expensive on the hot path. */
+function cloneValue<T>(v: T): T {
+  return typeof v === 'object' && v !== null ? deepClone(v) : v;
+}
 
 function entityOrThrow(state: EcsState, id: string) {
   const e = state.entities[id];

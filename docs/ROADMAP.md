@@ -11,16 +11,29 @@ should happen before any large UI investment.
 
 ---
 
-## 0. Harden the MVP (next, small)
+## 0. Harden the MVP
+
+**Done in v0.2:**
+
+| Item | Result (`npm run bench` against the v0.1 baseline) |
+|---|---|
+| Batch input (`dispatchBatch`, `sde batch`, `entity add --count`, chunked `run`) | Bulk creates now take 0.2 ms each, down from 2.6 ms each as separate commands |
+| Copy-on-write in the ECS step | Commands at 10k entities: 12 ms → 3.8 ms (−68%); tick@10k: 139 → 71 ms (−49%) |
+| Tick→seq index and seq-range reads | Restoring an arbitrary tick at 130k events: 67 → 28 ms |
+| Snapshot header line and cached branch/snapshot metadata | Snapshot creation: 95 → 51 ms |
+| Bounded head cache (LRU, 4 branches) | Memory no longer grows with every branch touched |
+| Definition revisions recorded with history (`rev` on every event, `revisions/`) | Imports check each event against its own revision |
+| `sde fsck [--repair]` | Safe tail truncation (with backup) and quarantine of corrupt snapshots |
+| Store contract test suite (memory + fs) | Future stores (SQLite) must pass the same suite |
+| Out-of-band benchmark runner (`bench/`) | Baseline comparison and regression flagging |
+
+**Still open (next):**
 
 | Item | Why |
 |---|---|
-| Batch input (`dispatch(branch, inputs[])`) | Bulk setup costs ~7 ms/edit because every command clones the full state and fsyncs |
-| Copy-on-write / per-entity cloning in `step` | Tick cost scales with total state, not with what changed |
-| Tick→seq index (in-memory, rebuilt on open) | `resolveSeq({tick})` scans the lineage linearly |
-| Definition versions recorded in history | Import currently checks old events against the *current* definitions (see ARCHITECTURE "Known MVP limitation") |
-| `sde fsck --repair-tail` | Explicit, user-confirmed truncation of an incomplete trailing batch (today it is detected but not repaired) |
-| Benchmark script for §8 metrics | Track 10k entities / 100k events / snapshot < 2 s in CI instead of by hand |
+| Bounded event cache / segmented logs | The fs store holds every event it has read in memory (~0.9 GB for 2.4M events). Read log segments on demand, keep a tick→byte-offset index, and archive old segments that snapshots cover (also needed for C's retention) |
+| Cheaper event encoding | JSON serialization is about half of a tick's cost. Consider omitting `previous` from simulation `FieldSet` events, or a compact per-tick batch record |
+| Benchmarks for multi-branch memory | Add a scenario that tracks peak heap across many branches and long runs, and gate on it |
 
 ## A. Advanced simulation and debugging
 
@@ -97,10 +110,11 @@ Two separate tracks:
 
 * **Plugs into:** `formatVersion` (in projects and bundles since v0.1) and `Engine.updateDefinitions`,
   which already rejects incompatible changes with a "requires a migration" message.
-* **First increment:** `src/persistence/migrations/` with pure, ordered project-format migrations.
-  Definition revisions get recorded as `metadata` events in history, so replay knows which
-  schema applied when. Component migrations (rename field, change type with a transform) are
-  emitted as ordinary mutation events on a new revision.
+* **Already in place (v0.2):** definition revisions are archived (`revisions/<rev>.json`),
+  every event records its `rev`, and bundles carry all revisions.
+* **First increment:** `src/persistence/migrations/` with pure, ordered project-format
+  migrations. Component migrations (rename a field, change a type with a transform) become a
+  new revision plus ordinary mutation events that rewrite the existing instances on each branch.
 * **Acceptance:** a v1.0.0 project gains a component field, and an existing project migrates.
   State stays valid, the migration is reproducible, the previous revision is recoverable, and
   incompatible changes are reported. Semantic versioning is optional and goes on top.

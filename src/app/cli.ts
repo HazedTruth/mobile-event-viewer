@@ -11,8 +11,10 @@ import { deepEqual, diffJson, stableStringify } from '../core/json.js';
 import { exportBundle, importBundle } from '../core/project/bundle.js';
 import { createProject } from '../core/project/project.js';
 import { defaultRegistry } from '../models/index.js';
-import { sortedEntityIds, type ComponentValue, type EcsDefinitions, type SystemDef } from '../models/ecs/types.js';
+import { sortedEntityIds, type ComponentValue, type EcsDefinitions, type EcsInput, type SystemDef } from '../models/ecs/types.js';
 import { fsStores, isProjectDir } from '../persistence/fs/index.js';
+import { fsck } from '../persistence/fs/fsck.js';
+import { runEcsTicks } from '../models/ecs/run.js';
 import { runDemo, runTicks, type EcsEngine } from './demo.js';
 
 const USAGE = `sde — Stateful Development Environment (ECS proof of concept)
@@ -35,7 +37,7 @@ Definitions
   system remove <Name>
 
 Entities (recorded as events on --branch, default main)
-  entity add [--with Comp='{"f":1}']...
+  entity add [--with Comp='{"f":1}']... [--count N]
   entity remove <id>
   entity attach <id> <Comp> ['{"f":1}']
   entity detach <id> <Comp>
@@ -52,6 +54,11 @@ Simulation and history
   branch list
   diff <a> <b>                         points: main, main@20 (tick), main#15 (seq)
   verify                               replay-from-scratch vs snapshots on every branch
+  fsck [--repair]                      file-level check; --repair truncates an incomplete trailing
+                                       batch (with backup) and moves corrupt snapshots aside
+
+  batch <file> [--partial]             apply inputs from a JSON array or JSONL file in one commit;
+                                       --partial keeps the inputs before a failing one
 
   demo [--keep]                        run the Plan.md §10 proof of concept end to end
 `;
@@ -75,6 +82,9 @@ const { values: opts, positionals } = parseArgs({
     name: { type: 'string' },
     'new-id': { type: 'boolean' },
     'snapshot-every': { type: 'string' },
+    count: { type: 'string' },
+    partial: { type: 'boolean' },
+    repair: { type: 'boolean' },
     keep: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
@@ -159,7 +169,7 @@ const commands: Record<string, Handler> = {
       branches.push({ ...b, headSeq: head, tick: s.tick, entities: Object.keys(s.entities).length });
     }
     const lines = [
-      `${p.name}  (id ${p.id}, model ${p.model}, format v${p.formatVersion}, snapshot every ${p.config.snapshotEvery} ticks)`,
+      `${p.name}  (id ${p.id}, model ${p.model}, format v${p.formatVersion}, definitions rev ${e.revision}, snapshot every ${p.config.snapshotEvery} ticks)`,
       '',
       'Branches:',
       ...branches.map((b) => `  ${b.id.padEnd(12)} seq ${String(b.headSeq).padStart(5)}  tick ${String(b.tick).padStart(5)}  ${b.entities} entities${b.parentId ? `  (from ${b.parentId}#${b.parentSeq})` : ''}${b.label ? `  — ${b.label}` : ''}`),
@@ -231,8 +241,10 @@ const commands: Record<string, Handler> = {
           const name = eq < 0 ? w : w.slice(0, eq);
           components[name] = eq < 0 ? {} : (json(w.slice(eq + 1), `--with ${name}`) as ComponentValue);
         }
-        res = await e.dispatch(branch, { kind: 'createEntity', components });
-        out(`Created ${(res.records[0]?.payload as { entity: string }).entity} on ${branch}`, res.records);
+        const count = int(opts.count, '--count') ?? 1;
+        res = await e.dispatchBatch(branch, Array.from({ length: count }, () => ({ kind: 'createEntity' as const, components })));
+        const created = res.records.filter((r) => r.type === 'EntityCreated').map((r) => (r.payload as { entity: string }).entity);
+        out(`Created ${created.length > 3 ? `${created.length} entities (${created[0]}…${created.at(-1)})` : created.join(', ')} on ${branch}`, created);
         break;
       }
       case 'remove':
@@ -279,15 +291,12 @@ const commands: Record<string, Handler> = {
     const ticks = int(opts.ticks, '--ticks') ?? 1;
     const t0 = performance.now();
     const before = (await e.state(branch)).tick;
-    let state = await e.state(branch);
-    const warnings: string[] = [];
-    for (let i = 0; i < ticks; i++) {
-      const r = await e.dispatch(branch, { kind: 'tick' });
-      state = r.state;
-      warnings.push(...r.warnings);
+    const r = await runEcsTicks(e, branch, ticks);
+    report(r.warnings);
+    out(`Ran ${r.ticksRun} tick(s) on ${branch}: tick ${before} → ${r.state.tick} in ${(performance.now() - t0).toFixed(1)} ms`, { tick: r.state.tick, ticksRun: r.ticksRun });
+    if (r.error) {
+      throw new SdeError(`tick ${r.state.tick + 1} failed and was rolled back (${r.ticksRun} earlier tick(s) kept): ${(r.error as Error).message}`);
     }
-    report(warnings);
-    out(`Ran ${ticks} tick(s) on ${branch}: tick ${before} → ${state.tick} in ${(performance.now() - t0).toFixed(1)} ms`, { tick: state.tick });
   },
 
   async state() {
@@ -337,6 +346,32 @@ const commands: Record<string, Handler> = {
     const d = diffJson(sa, sb);
     const lines = d.map((x) => `${x.kind === 'changed' ? '~' : x.kind === 'added' ? '+' : '-'} ${x.path}: ${JSON.stringify(x.before)} → ${JSON.stringify(x.after)}`);
     out([`${a} (tick ${sa.tick}) vs ${b} (tick ${sb.tick}): ${d.length} difference(s)`, ...lines].join('\n'), d);
+  },
+
+  async batch([file]) {
+    if (!file) fail('usage: sde batch <inputs.json | inputs.jsonl> [--partial]');
+    const text = readFileSync(file, 'utf8').trim();
+    const inputs = (text.startsWith('[') ? json(text, file) : text.split('\n').filter(Boolean).map((l, i) => json(l, `${file}:${i + 1}`))) as EcsInput[];
+    if (!Array.isArray(inputs)) fail('batch file must be a JSON array or JSONL of inputs');
+    const e = await open();
+    const r = await e.dispatchBatch(branch, inputs, { atomic: !opts.partial });
+    report(r.warnings);
+    out(`Applied ${r.applied}/${inputs.length} input(s) on ${branch} (${r.records.length} events, seq ${r.seq})`, { applied: r.applied, seq: r.seq });
+    if (r.failed) throw new SdeError(`input #${r.failed.index + 1} failed (earlier inputs kept): ${(r.failed.error as Error).message}`);
+  },
+
+  async fsck() {
+    if (!isProjectDir(projectDir)) fail(`no project.json in ${projectDir}`);
+    const findings = fsck(projectDir, { repair: Boolean(opts.repair) });
+    for (const f of findings) {
+      console.log(`${f.repaired ? '✔ repaired' : f.repairable ? '✘ repairable' : '✘'} ${f.file}: ${f.message}${f.repaired ? `\n    ${f.repaired}` : ''}`);
+    }
+    const remaining = findings.filter((f) => !f.repaired);
+    if (remaining.length === 0) {
+      console.log(findings.length ? 'All findings repaired. Run "sde verify" to check replay.' : 'No file-level problems found. Run "sde verify" to check replay.');
+      return;
+    }
+    fail(`${remaining.length} problem(s) remain${remaining.some((f) => f.repairable) ? ' (some can be fixed with --repair)' : ''}`);
   },
 
   async verify() {

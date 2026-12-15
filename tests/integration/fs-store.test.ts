@@ -69,9 +69,10 @@ test('a corrupted snapshot is detected by checksum', async (t) => {
   const e = await playerEngine({ stores: fsStores(dir) });
   await runTicks(e, 'main', 10);
   const file = join(dir, 'snapshots', 'main', readdirSync(join(dir, 'snapshots', 'main'))[0]!);
-  const snap = JSON.parse(readFileSync(file, 'utf8'));
-  snap.state.entities.e1.Position.x = 999;
-  writeFileSync(file, JSON.stringify(snap));
+  const [header, body] = readFileSync(file, 'utf8').split('\n');
+  const state = JSON.parse(body!);
+  state.entities.e1.Position.x = 999;
+  writeFileSync(file, `${header}\n${JSON.stringify(state)}\n`);
   await assert.rejects(reopen(dir).then((x) => x.state('main')), /checksum mismatch/);
 });
 

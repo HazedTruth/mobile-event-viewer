@@ -34,7 +34,27 @@ sde verify                       # snapshots + replay == full replay, on every b
 sde export /tmp/movement.json && sde import /tmp/movement.json /tmp/movement-copy
 ```
 
-`sde help` lists every command. Add `--json` for machine-readable output.
+`sde help` lists every command. Add `--json` for machine-readable output. Other useful commands:
+`sde entity add --count 1000 …` (bulk, one commit), `sde batch inputs.jsonl` (apply many inputs
+atomically), and `sde fsck [--repair]` (file-level check and safe repair).
+
+## Performance benchmarks
+
+These are separate from build and test. Run them when you want to know whether a change made
+things faster or slower:
+
+```bash
+npm run bench                          # all scenarios, compared with bench/baseline.json
+npm run bench -- --list                # scenario names and descriptions
+npm run bench -- --filter tick         # subset
+npm run bench -- --save-baseline       # accept current numbers as the new baseline
+npm run bench -- --fail-on-regression  # exit 1 if any median is >15% slower (--threshold 0.1)
+```
+
+Each run is saved to `bench/results/` (gitignored), so any earlier run can be passed as
+`--baseline <file>`. Numbers depend on the machine. The committed `bench/baseline.json` comes
+from the machine recorded in its `meta`, so re-baseline on your own machine before comparing.
+Scenarios live in `bench/scenarios.ts`. Their names are the comparison keys, so don't rename them.
 
 ## Layout
 
@@ -44,7 +64,8 @@ sde export /tmp/movement.json && sde import /tmp/movement.json /tmp/movement-cop
 | `src/models/ecs/` | ECS execution model: components, structured systems (no scripting), ticks |
 | `src/persistence/` | Storage interfaces; in-memory and file (JSON/JSONL) implementations |
 | `src/app/` | CLI and the §10 demo scenario |
-| `tests/` | `node:test` suites (unit + integration, including a CLI end-to-end) |
+| `tests/` | `node:test` suites (unit + integration, a store contract suite, a CLI end-to-end) |
+| `bench/` | Out-of-band performance benchmarks and the committed baseline |
 | `docs/` | [Architecture](docs/ARCHITECTURE.md) and [Roadmap](docs/ROADMAP.md) |
 
 Requirements: Node.js ≥ 20. The only dependencies are `typescript` and `@types/node`, both dev-only.

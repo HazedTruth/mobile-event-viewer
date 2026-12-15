@@ -19,10 +19,16 @@ export interface SnapshotRecord {
   state: unknown;
 }
 
+/** Inclusive-exclusive seq window: events with afterSeq < seq <= maxSeq. */
+export interface SeqRange {
+  afterSeq?: number;
+  maxSeq?: number;
+}
+
 /** Append-only event storage, one stream per branch. */
 export interface EventStore {
-  /** All events recorded on this branch (not inherited ones), ascending by seq. */
-  read(branchId: string): Promise<EventRecord[]>;
+  /** Events recorded on this branch (not inherited ones) within `range`, ascending by seq. */
+  read(branchId: string, range?: SeqRange): Promise<EventRecord[]>;
   /** Append atomically: either all records become visible or none do. */
   append(branchId: string, records: EventRecord[]): Promise<void>;
   lastSeq(branchId: string): Promise<number | undefined>;
@@ -43,6 +49,19 @@ export interface BranchStore {
 export interface ProjectStore {
   load(): Promise<Project>;
   save(project: Project): Promise<void>;
+  /** Archive of every definitions revision, so history can be validated against its own schema. */
+  saveRevision(rev: number, definitions: unknown): Promise<void>;
+  loadRevision(rev: number): Promise<unknown | undefined>;
+  listRevisions(): Promise<number[]>;
+}
+
+/** Records within a branch are contiguous, so a seq range maps directly to an index range. */
+export function sliceBySeq<T extends { seq: number }>(records: T[], range: SeqRange = {}): T[] {
+  if (records.length === 0) return [];
+  const first = records[0]!.seq;
+  const from = range.afterSeq === undefined ? 0 : Math.max(0, range.afterSeq - first + 1);
+  const to = range.maxSeq === undefined ? records.length : Math.max(0, Math.min(records.length, range.maxSeq - first + 1));
+  return from >= to ? [] : records.slice(from, to);
 }
 
 export interface HistoryStores {

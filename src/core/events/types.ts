@@ -23,4 +23,6 @@ export interface EventRecord<P = unknown> extends NewEvent<P> {
   seq: number;
   /** Branch the event was recorded on. */
   branchId: string;
+  /** Definitions revision in effect when the event was produced (absent in pre-0.2 history). */
+  rev?: number;
 }

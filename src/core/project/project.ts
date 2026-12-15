@@ -16,8 +16,14 @@ export interface Project<Def = unknown> {
   name: string;
   /** Execution model id, e.g. "ecs". */
   model: string;
+  /** Definitions revision; incremented on every definitions change. Absent means 1. */
+  revision?: number;
   definitions: Def;
   config: ProjectConfig;
+}
+
+export function revisionOf(p: Pick<Project, 'revision'>): number {
+  return p.revision ?? 1;
 }
 
 export const DEFAULT_CONFIG: ProjectConfig = { snapshotEvery: 10 };
@@ -28,6 +34,7 @@ export function createProject<Def>(name: string, model: string, definitions: Def
     id: newProjectId(),
     name,
     model,
+    revision: 1,
     definitions,
     config: { ...DEFAULT_CONFIG, ...config },
   };
@@ -46,6 +53,9 @@ export function validateProjectShape(p: unknown): Issue[] {
   if (typeof p.id !== 'string' || p.id.length === 0) issues.push({ path: 'id', message: 'missing project id' });
   if (typeof p.name !== 'string' || p.name.trim().length === 0) issues.push({ path: 'name', message: 'project name must be a non-empty string' });
   if (typeof p.model !== 'string' || !isValidName(p.model)) issues.push({ path: 'model', message: 'missing or invalid execution model id' });
+  if (p.revision !== undefined && (!Number.isSafeInteger(p.revision) || (p.revision as number) < 1)) {
+    issues.push({ path: 'revision', message: 'must be a positive integer' });
+  }
   if (!isPlainObject(p.definitions)) issues.push({ path: 'definitions', message: 'definitions must be an object' });
   if (!isPlainObject(p.config)) issues.push({ path: 'config', message: 'config must be an object' });
   else if (!Number.isSafeInteger(p.config.snapshotEvery) || (p.config.snapshotEvery as number) < 0) {

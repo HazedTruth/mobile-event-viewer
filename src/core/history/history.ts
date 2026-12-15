@@ -16,10 +16,23 @@ interface Segment {
 }
 
 /**
+ * Per-branch tick index: for each distinct tick on the branch's own events, the last seq with
+ * that tick. Ticks never decrease along a lineage, so lookups are binary searches.
+ */
+interface TickIndex {
+  firstSeq: number;
+  lastSeq: number;
+  ticks: number[];
+  lastSeqOfTick: number[];
+}
+
+/**
  * Snapshot-backed, branchable, append-only history for one project.
  * Model-independent: works with any ExecutionModel.
  */
 export class History<Def, State> {
+  private tickIndexes = new Map<string, TickIndex>();
+
   constructor(
     private readonly model: ExecutionModel<Def, State, unknown>,
     private readonly def: () => Def,
@@ -69,9 +82,8 @@ export class History<Def, State> {
     const segments = await this.lineage(branchId, opts.maxSeq ?? Number.MAX_SAFE_INTEGER);
     const out: EventRecord[] = [];
     for (const seg of segments) {
-      for (const e of await this.stores.events.read(seg.branchId)) {
-        if (e.seq > after && e.seq <= seg.maxSeq) out.push(e);
-      }
+      if (seg.maxSeq <= after) continue;
+      for (const e of await this.stores.events.read(seg.branchId, { afterSeq: after, maxSeq: seg.maxSeq })) out.push(e);
     }
     // Lineage segments are disjoint and ascending, but verify: history must be contiguous.
     for (let i = 0; i < out.length; i++) {
@@ -84,13 +96,18 @@ export class History<Def, State> {
   }
 
   /** Append events produced from state at `expectedHead`. Rejects if the branch moved. */
-  async append(branchId: string, expectedHead: number, events: NewEvent[]): Promise<EventRecord[]> {
+  async append(branchId: string, expectedHead: number, events: NewEvent[], meta: { rev?: number } = {}): Promise<EventRecord[]> {
     const head = await this.headSeq(branchId);
     if (head !== expectedHead) {
       throw new ConflictError(`Branch "${branchId}" is at seq ${head}, expected ${expectedHead}`);
     }
-    const records: EventRecord[] = events.map((e, i) => ({ ...e, seq: head + i + 1, branchId }));
-    if (records.length > 0) await this.stores.events.append(branchId, records);
+    const records: EventRecord[] = events.map((e, i) => ({ ...e, seq: head + i + 1, branchId, ...(meta.rev !== undefined ? { rev: meta.rev } : {}) }));
+    if (records.length > 0) {
+      for (let i = 1; i < records.length; i++) {
+        if (records[i]!.tick < records[i - 1]!.tick) throw new ConflictError('Event ticks must not decrease');
+      }
+      await this.stores.events.append(branchId, records);
+    }
     return records;
   }
 
@@ -109,14 +126,36 @@ export class History<Def, State> {
     // Tick T resolves to the last event whose tick <= T (edits made "at" tick T are included).
     if (!Number.isSafeInteger(at.tick) || at.tick < 0) throw new NotFoundError(`Invalid tick ${at.tick}`);
     let seq = 0;
-    let reached = at.tick === 0;
-    for (const e of await this.events(branchId)) {
-      if (e.tick > at.tick) break;
-      seq = e.seq;
-      if (e.tick === at.tick) reached = true;
+    let maxTick = 0;
+    for (const seg of await this.lineage(branchId, head)) {
+      const idx = await this.tickIndex(seg.branchId);
+      if (idx.ticks.length === 0 || seg.maxSeq < idx.firstSeq) continue;
+      const visibleLast = Math.min(seg.maxSeq, idx.lastSeq);
+      maxTick = Math.max(maxTick, idx.ticks[lowerBoundSeq(idx.lastSeqOfTick, visibleLast)]!);
+      const k = upperBound(idx.ticks, at.tick) - 1; // last tick group <= T
+      if (k >= 0) seq = Math.max(seq, Math.min(idx.lastSeqOfTick[k]!, visibleLast));
     }
-    if (!reached) throw new NotFoundError(`Tick ${at.tick} has not been reached on branch "${branchId}"`);
+    if (at.tick > maxTick) throw new NotFoundError(`Tick ${at.tick} has not been reached on branch "${branchId}"`);
     return seq;
+  }
+
+  /** Built lazily from the store; refreshed when the store has grown (e.g. after appends). */
+  private async tickIndex(branchId: string): Promise<TickIndex> {
+    const last = (await this.stores.events.lastSeq(branchId)) ?? 0;
+    let idx = this.tickIndexes.get(branchId);
+    if (idx && idx.lastSeq === last) return idx;
+    const fresh = await this.stores.events.read(branchId, idx ? { afterSeq: idx.lastSeq } : {});
+    if (!idx) idx = { firstSeq: fresh[0]?.seq ?? 0, lastSeq: 0, ticks: [], lastSeqOfTick: [] };
+    for (const e of fresh) {
+      if (idx.ticks.at(-1) === e.tick) idx.lastSeqOfTick[idx.lastSeqOfTick.length - 1] = e.seq;
+      else {
+        idx.ticks.push(e.tick);
+        idx.lastSeqOfTick.push(e.seq);
+      }
+      idx.lastSeq = e.seq;
+    }
+    this.tickIndexes.set(branchId, idx);
+    return idx;
   }
 
   // ---------------------------------------------------------------- reconstruction
@@ -209,3 +248,27 @@ export class History<Def, State> {
   }
 }
 
+
+/** Index of the first element > x. */
+function upperBound(sorted: number[], x: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid]! <= x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Index of the tick group containing seq (first group whose last seq >= seq). */
+function lowerBoundSeq(lastSeqOfTick: number[], seq: number): number {
+  let lo = 0;
+  let hi = lastSeqOfTick.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (lastSeqOfTick[mid]! < seq) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}

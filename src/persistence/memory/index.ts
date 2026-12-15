@@ -2,13 +2,13 @@ import { ConflictError, NotFoundError } from '../../core/errors.js';
 import type { EventRecord } from '../../core/events/types.js';
 import { deepClone } from '../../core/json.js';
 import type { Project } from '../../core/project/project.js';
-import type { BranchMeta, BranchStore, EventStore, ProjectStore, ProjectStores, SnapshotRecord, SnapshotStore } from '../types.js';
+import { sliceBySeq, type BranchMeta, type BranchStore, type EventStore, type ProjectStore, type ProjectStores, type SeqRange, type SnapshotRecord, type SnapshotStore } from '../types.js';
 
 /** In-memory stores for tests and ephemeral sessions. Values are cloned on the way in and out. */
 export class MemoryEventStore implements EventStore {
   private streams = new Map<string, EventRecord[]>();
-  async read(branchId: string): Promise<EventRecord[]> {
-    return deepClone(this.streams.get(branchId) ?? []);
+  async read(branchId: string, range?: SeqRange): Promise<EventRecord[]> {
+    return deepClone(sliceBySeq(this.streams.get(branchId) ?? [], range));
   }
   async append(branchId: string, records: EventRecord[]): Promise<void> {
     const stream = this.streams.get(branchId) ?? [];
@@ -56,7 +56,17 @@ export class MemoryBranchStore implements BranchStore {
 }
 
 export class MemoryProjectStore implements ProjectStore {
+  private revisions = new Map<number, unknown>();
   constructor(private project?: Project) {}
+  async saveRevision(rev: number, definitions: unknown): Promise<void> {
+    this.revisions.set(rev, deepClone(definitions));
+  }
+  async loadRevision(rev: number): Promise<unknown | undefined> {
+    return this.revisions.has(rev) ? deepClone(this.revisions.get(rev)) : undefined;
+  }
+  async listRevisions(): Promise<number[]> {
+    return [...this.revisions.keys()].sort((a, b) => a - b);
+  }
   async load(): Promise<Project> {
     if (!this.project) throw new NotFoundError('No project stored');
     return deepClone(this.project);
