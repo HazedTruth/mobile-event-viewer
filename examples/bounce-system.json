@@ -1,0 +1,16 @@
+{
+  "name": "BounceSystem",
+  "order": 20,
+  "description": "Reverse horizontal velocity when leaving the 0..100 band",
+  "requires": ["Position", "Velocity"],
+  "ops": [
+    {
+      "op": "if",
+      "cond": { "or": [
+        { "cmp": "<", "a": { "ref": "Position.x" }, "b": 0 },
+        { "cmp": ">", "a": { "ref": "Position.x" }, "b": 100 }
+      ] },
+      "then": [{ "op": "set", "target": "Velocity.dx", "value": { "mul": [{ "ref": "Velocity.dx" }, -1] } }]
+    }
+  ]
+}

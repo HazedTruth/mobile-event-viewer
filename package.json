@@ -1,0 +1,24 @@
+{
+  "name": "stateful-dev-env",
+  "version": "0.1.0",
+  "description": "Stateful Development Environment: event-first, snapshot-backed, branchable execution of stateful systems (ECS first).",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "sde": "dist/src/app/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "test": "npm run build && node --test dist/tests/*/*.test.js",
+    "demo": "npm run build && node dist/src/app/cli.js demo",
+    "cli": "node dist/src/app/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3"
+  }
+}

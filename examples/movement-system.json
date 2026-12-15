@@ -1,0 +1,9 @@
+{
+  "name": "MovementSystem",
+  "order": 10,
+  "requires": ["Position", "Velocity"],
+  "ops": [
+    { "op": "add", "target": "Position.x", "value": { "ref": "Velocity.dx" } },
+    { "op": "add", "target": "Position.y", "value": { "ref": "Velocity.dy" } }
+  ]
+}
