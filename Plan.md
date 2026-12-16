@@ -1,4 +1,4 @@
-Stateful Development Environment
+Mobile Event Viewer
 Product Vision, MVP, Architecture & Expansion Roadmap
 
 Document status: Initial proposal

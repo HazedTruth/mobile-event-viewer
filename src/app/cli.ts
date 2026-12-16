@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { normalizeFieldDef } from '../core/definitions/fields.js';
-import { SdeError } from '../core/errors.js';
+import { MevError } from '../core/errors.js';
 import { Engine } from '../core/execution/engine.js';
 import type { HistoryPoint } from '../core/history/history.js';
 import { deepEqual, diffJson, stableStringify } from '../core/json.js';
@@ -17,10 +17,10 @@ import { fsck } from '../persistence/fs/fsck.js';
 import { runEcsTicks } from '../models/ecs/run.js';
 import { runDemo, runTicks, type EcsEngine } from './demo.js';
 
-const USAGE = `sde — Stateful Development Environment (ECS proof of concept)
+const USAGE = `mev — Mobile Event Viewer (ECS proof of concept)
 
-Usage: sde <command> [args] [--project <dir>] [--branch <name>] [--json]
-The project directory defaults to $SDE_PROJECT or the current directory.
+Usage: mev <command> [args] [--project <dir>] [--branch <name>] [--json]
+The project directory defaults to $MEV_PROJECT or the current directory.
 
 Projects
   init <name> [--snapshot-every N]     create a project in --project dir
@@ -91,7 +91,7 @@ const { values: opts, positionals } = parseArgs({
 });
 
 const registry = defaultRegistry();
-const projectDir = resolve(opts.project ?? process.env.SDE_PROJECT ?? '.');
+const projectDir = resolve(opts.project ?? process.env.MEV_PROJECT ?? '.');
 const branch = opts.branch ?? 'main';
 
 function out(text: unknown, json?: unknown): void {
@@ -100,7 +100,7 @@ function out(text: unknown, json?: unknown): void {
 }
 
 function fail(message: string): never {
-  throw new SdeError(message);
+  throw new MevError(message);
 }
 
 function int(v: string | undefined, what: string): number | undefined {
@@ -135,7 +135,7 @@ function parsePoint(spec: string): { branch: string; at: HistoryPoint } {
 }
 
 async function open(): Promise<EcsEngine> {
-  if (!isProjectDir(projectDir)) fail(`no project.json in ${projectDir} (use "sde init <name> --project <dir>")`);
+  if (!isProjectDir(projectDir)) fail(`no project.json in ${projectDir} (use "mev init <name> --project <dir>")`);
   return (await Engine.open(registry, fsStores(projectDir))) as EcsEngine;
 }
 
@@ -149,7 +149,7 @@ type Handler = (args: string[]) => Promise<void>;
 
 const commands: Record<string, Handler> = {
   async init([name]) {
-    if (!name) fail('usage: sde init <name>');
+    if (!name) fail('usage: mev init <name>');
     if (isProjectDir(projectDir)) fail(`${projectDir} already contains a project`);
     if (existsSync(projectDir) && readdirSync(projectDir).length > 0) fail(`${projectDir} is not empty`);
     mkdirSync(projectDir, { recursive: true });
@@ -186,7 +186,7 @@ const commands: Record<string, Handler> = {
   },
 
   async rename([name]) {
-    if (!name) fail('usage: sde rename <name>');
+    if (!name) fail('usage: mev rename <name>');
     const e = await open();
     await e.rename(name);
     out(`Renamed to "${name}"`);
@@ -195,7 +195,7 @@ const commands: Record<string, Handler> = {
   async component([sub, name]) {
     const e = await open();
     const defs = structuredClone(e.project.definitions);
-    if (!name) fail('usage: sde component add|set|remove <Name>');
+    if (!name) fail('usage: mev component add|set|remove <Name>');
     if (sub === 'add' || sub === 'set') {
       if (!opts.fields) fail('--fields is required, e.g. --fields \'{"x":"number"}\'');
       if (sub === 'add' && defs.components[name]) fail(`component "${name}" already exists (use "component set" to change it)`);
@@ -204,7 +204,7 @@ const commands: Record<string, Handler> = {
     } else if (sub === 'remove') {
       if (!defs.components[name]) fail(`component "${name}" does not exist`);
       delete defs.components[name];
-    } else fail('usage: sde component add|set|remove <Name>');
+    } else fail('usage: mev component add|set|remove <Name>');
     await e.updateDefinitions(defs);
     out(`Component ${name}: ${sub} ok`);
   },
@@ -213,7 +213,7 @@ const commands: Record<string, Handler> = {
     const e = await open();
     const defs = structuredClone(e.project.definitions);
     if (sub === 'add' || sub === 'set') {
-      if (!arg) fail('usage: sde system add <file.json | json>');
+      if (!arg) fail('usage: mev system add <file.json | json>');
       const sys = json(existsSync(arg) ? readFileSync(arg, 'utf8') : arg, 'system definition') as SystemDef;
       const idx = defs.systems.findIndex((s) => s.name === sys.name);
       if (sub === 'add' && idx >= 0) fail(`system "${sys.name}" already exists (use "system set")`);
@@ -227,7 +227,7 @@ const commands: Record<string, Handler> = {
       defs.systems = defs.systems.filter((s) => s.name !== arg);
       await e.updateDefinitions(defs);
       out(`System ${arg} removed`);
-    } else fail('usage: sde system add|set|remove ...');
+    } else fail('usage: mev system add|set|remove ...');
   },
 
   async entity([sub, id, comp, value]) {
@@ -272,7 +272,7 @@ const commands: Record<string, Handler> = {
         return;
       }
       default:
-        fail('usage: sde entity add|remove|attach|detach|list ...');
+        fail('usage: mev entity add|remove|attach|detach|list ...');
     }
     report(res.warnings);
   },
@@ -295,7 +295,7 @@ const commands: Record<string, Handler> = {
     report(r.warnings);
     out(`Ran ${r.ticksRun} tick(s) on ${branch}: tick ${before} → ${r.state.tick} in ${(performance.now() - t0).toFixed(1)} ms`, { tick: r.state.tick, ticksRun: r.ticksRun });
     if (r.error) {
-      throw new SdeError(`tick ${r.state.tick + 1} failed and was rolled back (${r.ticksRun} earlier tick(s) kept): ${(r.error as Error).message}`);
+      throw new MevError(`tick ${r.state.tick + 1} failed and was rolled back (${r.ticksRun} earlier tick(s) kept): ${(r.error as Error).message}`);
     }
   },
 
@@ -333,7 +333,7 @@ const commands: Record<string, Handler> = {
   async branch([sub, name]) {
     const e = await open();
     if (sub === 'list') return commands.info!([]);
-    if (sub !== 'create' || !name) fail('usage: sde branch create <name> [--from <branch>] [--tick T | --seq S]');
+    if (sub !== 'create' || !name) fail('usage: mev branch create <name> [--from <branch>] [--tick T | --seq S]');
     const meta = await e.fork(name, opts.from ?? 'main', point(), opts.name);
     out(`Created branch ${meta.id} from ${meta.parentId}#${meta.parentSeq}`, meta);
   },
@@ -349,7 +349,7 @@ const commands: Record<string, Handler> = {
   },
 
   async batch([file]) {
-    if (!file) fail('usage: sde batch <inputs.json | inputs.jsonl> [--partial]');
+    if (!file) fail('usage: mev batch <inputs.json | inputs.jsonl> [--partial]');
     const text = readFileSync(file, 'utf8').trim();
     const inputs = (text.startsWith('[') ? json(text, file) : text.split('\n').filter(Boolean).map((l, i) => json(l, `${file}:${i + 1}`))) as EcsInput[];
     if (!Array.isArray(inputs)) fail('batch file must be a JSON array or JSONL of inputs');
@@ -357,7 +357,7 @@ const commands: Record<string, Handler> = {
     const r = await e.dispatchBatch(branch, inputs, { atomic: !opts.partial });
     report(r.warnings);
     out(`Applied ${r.applied}/${inputs.length} input(s) on ${branch} (${r.records.length} events, seq ${r.seq})`, { applied: r.applied, seq: r.seq });
-    if (r.failed) throw new SdeError(`input #${r.failed.index + 1} failed (earlier inputs kept): ${(r.failed.error as Error).message}`);
+    if (r.failed) throw new MevError(`input #${r.failed.index + 1} failed (earlier inputs kept): ${(r.failed.error as Error).message}`);
   },
 
   async fsck() {
@@ -368,7 +368,7 @@ const commands: Record<string, Handler> = {
     }
     const remaining = findings.filter((f) => !f.repaired);
     if (remaining.length === 0) {
-      console.log(findings.length ? 'All findings repaired. Run "sde verify" to check replay.' : 'No file-level problems found. Run "sde verify" to check replay.');
+      console.log(findings.length ? 'All findings repaired. Run "mev verify" to check replay.' : 'No file-level problems found. Run "mev verify" to check replay.');
       return;
     }
     fail(`${remaining.length} problem(s) remain${remaining.some((f) => f.repairable) ? ' (some can be fixed with --repair)' : ''}`);
@@ -396,7 +396,7 @@ const commands: Record<string, Handler> = {
   },
 
   async export([file]) {
-    if (!file) fail('usage: sde export <file.json>');
+    if (!file) fail('usage: mev export <file.json>');
     await open();
     const bundle = await exportBundle(fsStores(projectDir));
     writeFileSync(file, JSON.stringify(bundle, null, 2) + '\n');
@@ -405,7 +405,7 @@ const commands: Record<string, Handler> = {
   },
 
   async import([file, dir]) {
-    if (!file || !dir) fail('usage: sde import <file.json> <dir> [--new-id]');
+    if (!file || !dir) fail('usage: mev import <file.json> <dir> [--new-id]');
     const target = resolve(dir);
     if (existsSync(target) && readdirSync(target).length > 0) fail(`${target} is not empty`);
     const bundle = json(readFileSync(file, 'utf8'), file);
@@ -415,7 +415,7 @@ const commands: Record<string, Handler> = {
   },
 
   async duplicate([dir]) {
-    if (!dir) fail('usage: sde duplicate <dir> [--name <name>]');
+    if (!dir) fail('usage: mev duplicate <dir> [--name <name>]');
     const e = await open();
     const target = resolve(dir);
     if (existsSync(target) && readdirSync(target).length > 0) fail(`${target} is not empty`);
@@ -425,14 +425,14 @@ const commands: Record<string, Handler> = {
   },
 
   async demo() {
-    const dir = opts.project ? projectDir : mkdtempSync(join(tmpdir(), 'sde-demo-'));
+    const dir = opts.project ? projectDir : mkdtempSync(join(tmpdir(), 'mev-demo-'));
     if (existsSync(dir) && readdirSync(dir).length > 0) fail(`${dir} is not empty`);
     console.log(`Plan.md §10 proof of concept (project dir: ${dir})\n`);
     const report = await runDemo(fsStores(dir), (l) => console.log(l));
     // Reopen from disk to prove persistence, and round-trip through export/import.
     const reopened = (await Engine.open(registry, fsStores(dir))) as EcsEngine;
     const reopenOk = deepEqual(await reopened.state('alt'), await reopened.history.replayFromScratch('alt'));
-    const importDir = mkdtempSync(join(tmpdir(), 'sde-demo-import-'));
+    const importDir = mkdtempSync(join(tmpdir(), 'mev-demo-import-'));
     const imported = (await importBundle(await exportBundle(fsStores(dir)), registry, fsStores(importDir))) as EcsEngine;
     const roundTrip = deepEqual(imported.project.definitions, reopened.project.definitions) && deepEqual(await imported.state('alt'), await reopened.state('alt'));
     console.log(`  ${reopenOk ? '✔' : '✘'} reopened from disk; alt head equals full replay`);
@@ -440,7 +440,7 @@ const commands: Record<string, Handler> = {
     rmSync(importDir, { recursive: true, force: true });
     const ok = report.ok && reopenOk && roundTrip;
     if (!opts.keep && !opts.project) rmSync(dir, { recursive: true, force: true });
-    else console.log(`\nProject kept at ${dir} — try: sde info --project ${dir}`);
+    else console.log(`\nProject kept at ${dir} — try: mev info --project ${dir}`);
     console.log(`\n${ok ? 'PROOF OF CONCEPT OK' : 'PROOF OF CONCEPT FAILED'}`);
     if (!ok) process.exitCode = 1;
   },
@@ -475,12 +475,12 @@ async function main() {
     return;
   }
   const handler = commands[cmd];
-  if (!handler) fail(`unknown command "${cmd}" (see sde help)`);
+  if (!handler) fail(`unknown command "${cmd}" (see mev help)`);
   await handler(args);
 }
 
 main().catch((err: unknown) => {
-  if (err instanceof SdeError) {
+  if (err instanceof MevError) {
     console.error(`error: ${err.message}`);
     process.exitCode = 1;
   } else {

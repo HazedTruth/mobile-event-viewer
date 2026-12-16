@@ -36,7 +36,7 @@ interface ExecutionModel<Def, State, Input> {
   events appended. A failing system therefore rolls back its entire tick.
 * **Batches** make one durable append. They are atomic by default. With `{ atomic: false }`,
   the inputs before the failing one are committed and the failure is reported in `failed`.
-  `runEcsTicks` (and `sde run`) commit ticks in chunks of 32 this way, so each tick is still
+  `runEcsTicks` (and `mev run`) commit ticks in chunks of 32 this way, so each tick is still
   all-or-nothing. Automatic snapshots are taken at every boundary inside a batch.
 * **Copy-on-write (ECS).** A step makes a shallow copy of the entity map. An entity is copied
   (two levels deep) only when an event first touches it. `apply` replaces field values and never
@@ -68,7 +68,7 @@ interface ExecutionModel<Def, State, Input> {
 2. Take the latest snapshot at or before N anywhere in that lineage. Its sha256 checksum is verified.
 3. Apply the lineage events after the snapshot through N. The result must end exactly at N.
 
-`replayFromScratch` skips snapshots. Tests and `sde verify` check that both paths produce
+`replayFromScratch` skips snapshots. Tests and `mev verify` check that both paths produce
 identical states.
 
 ## Branches
@@ -97,7 +97,7 @@ metadata, snapshot lists, event logs).
 * On load, an unparsable line, a sequence gap, a missing trailing newline, or a batch without
   its commit marker raises `CorruptHistoryError`. Nothing is skipped silently.
 * A failed append leaves the in-memory head unchanged, so the engine stays consistent with disk.
-* `sde fsck` checks files without replaying them. `--repair` applies only safe fixes and keeps a
+* `mev fsck` checks files without replaying them. `--repair` applies only safe fixes and keeps a
   backup: it truncates a log whose *only* damage is an incomplete trailing batch (the original is
   kept as `.bak-N`), and it moves unreadable or checksum-failing snapshots aside (`.corrupt`),
   since they are rebuilt from events. Damage in the middle of a log is reported, never repaired.
@@ -105,7 +105,7 @@ metadata, snapshot lists, event logs).
 
 ## Project bundles (export/import)
 
-One JSON file: `{ format: "sde-project-bundle", formatVersion, project, branches, events, revisions }`.
+One JSON file: `{ format: "mev-project-bundle", formatVersion, project, branches, events, revisions }`.
 Snapshots are not included; they are rebuilt on import. An import runs these checks entirely
 in memory before anything is written: shape, definitions (every archived revision too), the
 branch tree, per-event validation against **the revision the event was recorded under**, full
@@ -127,7 +127,7 @@ the current definitions.
 ## Errors
 
 `ValidationError` (with `issues[]` paths), `ExecutionError` (system context), `CorruptHistoryError`,
-`NotFoundError`, `ConflictError`. All extend `SdeError`. The CLI prints the message and exits with 1.
+`NotFoundError`, `ConflictError`. All extend `MevError`. The CLI prints the message and exits with 1.
 
 ## Performance
 

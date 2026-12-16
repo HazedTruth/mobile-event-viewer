@@ -25,7 +25,7 @@ function cliFails(dir: string, ...args: string[]): string {
 }
 
 test('Plan.md §2.7 definition of done, through the CLI', (t) => {
-  const base = mkdtempSync(join(tmpdir(), 'sde-cli-'));
+  const base = mkdtempSync(join(tmpdir(), 'mev-cli-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const dir = join(base, 'proj');
 

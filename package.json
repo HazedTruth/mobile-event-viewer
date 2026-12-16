@@ -1,14 +1,14 @@
 {
-  "name": "stateful-dev-env",
+  "name": "mobile-event-viewer",
   "version": "0.2.0",
-  "description": "Stateful Development Environment: event-first, snapshot-backed, branchable execution of stateful systems (ECS first).",
+  "description": "Mobile Event Viewer: event-first, snapshot-backed, branchable execution of stateful systems (ECS first).",
   "type": "module",
   "private": true,
   "engines": {
     "node": ">=22.5"
   },
   "bin": {
-    "sde": "dist/src/app/cli.js"
+    "mev": "dist/src/app/cli.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

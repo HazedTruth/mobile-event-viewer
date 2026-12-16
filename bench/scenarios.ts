@@ -135,7 +135,7 @@ export const scenarios: Scenario[] = [
   },
   {
     name: 'run.100-ticks@1k',
-    description: '`sde run --ticks 100` equivalent on 1k entities (chunked batches); reported per tick',
+    description: '`mev run --ticks 100` equivalent on 1k entities (chunked batches); reported per tick',
     async setup({ dir, scale }) {
       const e = await world(dir, scale / 10);
       return { opsPerSample: 100, run: () => runTicks(e, 'main', 100).then(() => {}) };

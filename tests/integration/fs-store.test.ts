@@ -11,7 +11,7 @@ import type { EcsEngine } from '../../src/app/demo.js';
 import { playerEngine, runTicks } from '../fixtures/movement.js';
 
 function tempDir(t: { after: (fn: () => void) => void }): string {
-  const dir = mkdtempSync(join(tmpdir(), 'sde-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mev-test-'));
   t.after(() => {
     try {
       chmodSync(join(dir, 'events'), 0o755);

@@ -16,7 +16,7 @@ const factories: Array<[string, () => { stores: ProjectStores; cleanup: () => vo
   [
     'fs',
     () => {
-      const dir = mkdtempSync(join(tmpdir(), 'sde-contract-'));
+      const dir = mkdtempSync(join(tmpdir(), 'mev-contract-'));
       return { stores: fsStores(dir), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
     },
   ],

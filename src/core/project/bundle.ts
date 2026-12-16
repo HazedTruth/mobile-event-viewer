@@ -1,4 +1,4 @@
-import { CorruptHistoryError, SdeError, ValidationError, assertNoIssues, type Issue } from '../errors.js';
+import { CorruptHistoryError, MevError, ValidationError, assertNoIssues, type Issue } from '../errors.js';
 import type { EventRecord } from '../events/types.js';
 import { Engine } from '../execution/engine.js';
 import type { ModelRegistry } from '../execution/registry.js';
@@ -9,7 +9,7 @@ import { memoryStores } from '../../persistence/memory/index.js';
 import type { BranchMeta, ProjectStores } from '../../persistence/types.js';
 import { revisionOf, type Project } from './project.js';
 
-export const BUNDLE_FORMAT = 'sde-project-bundle';
+export const BUNDLE_FORMAT = 'mev-project-bundle';
 export const BUNDLE_VERSION = 1;
 
 /** Portable single-file export: definitions + full branch/event history. Snapshots are rebuilt on import. */
@@ -86,7 +86,7 @@ export async function importBundle(
       const state = await engine.history.replayFromScratch(b.id);
       issues.push(...engine.model.validateState(project.definitions, state).map((i) => ({ ...i, path: `branch ${b.id}.${i.path}` })));
     } catch (err) {
-      if (!(err instanceof SdeError)) throw err;
+      if (!(err instanceof MevError)) throw err;
       issues.push({ path: `branch ${b.id}`, message: `history does not replay: ${err.message}` });
     }
   }

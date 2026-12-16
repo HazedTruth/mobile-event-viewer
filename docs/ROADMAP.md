@@ -17,13 +17,13 @@ should happen before any large UI investment.
 
 | Item | Result (`npm run bench` against the v0.1 baseline) |
 |---|---|
-| Batch input (`dispatchBatch`, `sde batch`, `entity add --count`, chunked `run`) | Bulk creates now take 0.2 ms each, down from 2.6 ms each as separate commands |
+| Batch input (`dispatchBatch`, `mev batch`, `entity add --count`, chunked `run`) | Bulk creates now take 0.2 ms each, down from 2.6 ms each as separate commands |
 | Copy-on-write in the ECS step | Commands at 10k entities: 12 ms → 3.8 ms (−68%); tick@10k: 139 → 71 ms (−49%) |
 | Tick→seq index and seq-range reads | Restoring an arbitrary tick at 130k events: 67 → 28 ms |
 | Snapshot header line and cached branch/snapshot metadata | Snapshot creation: 95 → 51 ms |
 | Bounded head cache (LRU, 4 branches) | Memory no longer grows with every branch touched |
 | Definition revisions recorded with history (`rev` on every event, `revisions/`) | Imports check each event against its own revision |
-| `sde fsck [--repair]` | Safe tail truncation (with backup) and quarantine of corrupt snapshots |
+| `mev fsck [--repair]` | Safe tail truncation (with backup) and quarantine of corrupt snapshots |
 | Store contract test suite (memory + fs) | Future stores (SQLite) must pass the same suite |
 | Out-of-band benchmark runner (`bench/`) | Baseline comparison and regression flagging |
 
@@ -66,7 +66,7 @@ should happen before any large UI investment.
   (`FieldDef` payloads) and per-aggregate streams (a stream = a key inside one branch's log at
   first). Reuses snapshots and replay as they are.
 * **First increment:** event types with schemas, aggregates with apply-reducers declared
-  structurally, an event inspector (`sde history --type`), and JSONL archive export.
+  structurally, an event inspector (`mev history --type`), and JSONL archive export.
 * **Acceptance:** a bank account with `AccountCreated, MoneyDeposited(100), MoneyWithdrawn(25),
   MoneyDeposited(50)`. Balance 125, replay gives 125, an intermediate snapshot gives the
   intermediate balance, and replay from that snapshot gives 125.
@@ -135,7 +135,7 @@ Two separate tracks:
 
 ## Cross-cutting
 
-* **Quality metrics (Plan.md §8):** deterministic-replay success rate (`sde verify` on every
+* **Quality metrics (Plan.md §8):** deterministic-replay success rate (`mev verify` on every
   fixture), snapshot-restore success rate, import/export fidelity, test coverage
   (`node --test --experimental-test-coverage`), and the number of supported ops and transition types.
 * **Shared test kit:** for every model, a contract test suite that checks that step equals

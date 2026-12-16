@@ -18,7 +18,7 @@ import { appendDurable, writeFileAtomic } from './atomic.js';
  *
  * Each append batch is written with a single write call; its last line carries `"commit": true`.
  * A trailing batch without a commit marker, an unparsable line, or a sequence gap is reported as
- * CorruptHistoryError: history is never silently truncated (see `sde fsck --repair`).
+ * CorruptHistoryError: history is never silently truncated (see `mev fsck --repair`).
  *
  * The stores assume a single writer process per project directory and cache what they read.
  */
@@ -122,7 +122,7 @@ export class FsEventStore implements EventStore {
     if (!existsSync(path)) return [];
     const result = inspectEventLog(readFileSync(path, 'utf8'), branchId);
     if (result.problem) {
-      const hint = result.problem.tailOnly ? '; "sde fsck --repair" can truncate the incomplete tail' : '';
+      const hint = result.problem.tailOnly ? '; "mev fsck --repair" can truncate the incomplete tail' : '';
       throw new CorruptHistoryError(`${result.problem.message}${hint}`, `${path}:${result.problem.line}`);
     }
     this.cache.set(branchId, result.records);

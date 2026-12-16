@@ -97,7 +97,7 @@ function stats(samples: number[], opsPerSample: number, target: number | undefin
 const gc = (globalThis as { gc?: () => void }).gc ?? (() => {});
 
 async function runScenario(s: Scenario, scale: number, iterations: number, warmup: number): Promise<Stats> {
-  const dir = mkdtempSync(join(tmpdir(), 'sde-bench-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mev-bench-'));
   try {
     const ctx = await s.setup({ dir, scale });
     const samples: number[] = [];
@@ -183,7 +183,7 @@ async function main() {
   const base: BenchFile | undefined = !opts['no-compare'] && existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : undefined;
 
   if (!opts.json) {
-    console.log(`sde benchmarks — ${out.meta.git.sha}${out.meta.git.dirty ? '+dirty' : ''}, node ${out.meta.node}, ${out.meta.cpus}× ${out.meta.cpu}, scale ${scale}, ${iterations} iterations`);
+    console.log(`mev benchmarks — ${out.meta.git.sha}${out.meta.git.dirty ? '+dirty' : ''}, node ${out.meta.node}, ${out.meta.cpus}× ${out.meta.cpu}, scale ${scale}, ${iterations} iterations`);
     if (base) {
       console.log(`comparing with ${baselinePath} (${base.meta.git.sha}${base.meta.git.dirty ? '+dirty' : ''}, ${base.meta.date.slice(0, 10)}), threshold ±${threshold * 100}%`);
       const mismatch = (['node', 'cpu', 'scale'] as const).filter((k) => base.meta[k] !== out.meta[k]);

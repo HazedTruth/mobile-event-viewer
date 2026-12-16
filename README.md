@@ -1,4 +1,4 @@
-# Stateful Development Environment
+# Mobile Event Viewer
 
 Define a system, execute it, inspect exactly what happened, travel through its history, and
 experiment with alternative outcomes. See [Plan.md](Plan.md) for the product vision.
@@ -15,28 +15,28 @@ npm test            # build + all unit/integration tests
 npm run demo        # Plan.md §10 proof of concept, end to end
 
 # Walk through the MVP by hand
-alias sde="node $PWD/dist/src/app/cli.js"
-export SDE_PROJECT=/tmp/movement
-sde init "Movement"
-sde component add Position --fields '{"x":"number","y":"number"}'
-sde component add Velocity --fields '{"dx":"number","dy":"number"}'
-sde entity add --with Position='{"x":0,"y":0}' --with Velocity='{"dx":1,"dy":2}'
-sde system add examples/movement-system.json
-sde run --ticks 10
-sde state                        # current state
-sde history --limit 10           # what happened, and why (cause = input or system)
-sde state --tick 0               # the initial state
-sde branch create alt --tick 5   # alternative timeline from tick 5
-sde set e1 Velocity.dx 0 --branch alt
-sde run --ticks 5 --branch alt
-sde diff main alt                # compare timelines (also main@5, main#12)
-sde verify                       # snapshots + replay == full replay, on every branch
-sde export /tmp/movement.json && sde import /tmp/movement.json /tmp/movement-copy
+alias mev="node $PWD/dist/src/app/cli.js"
+export MEV_PROJECT=/tmp/movement
+mev init "Movement"
+mev component add Position --fields '{"x":"number","y":"number"}'
+mev component add Velocity --fields '{"dx":"number","dy":"number"}'
+mev entity add --with Position='{"x":0,"y":0}' --with Velocity='{"dx":1,"dy":2}'
+mev system add examples/movement-system.json
+mev run --ticks 10
+mev state                        # current state
+mev history --limit 10           # what happened, and why (cause = input or system)
+mev state --tick 0               # the initial state
+mev branch create alt --tick 5   # alternative timeline from tick 5
+mev set e1 Velocity.dx 0 --branch alt
+mev run --ticks 5 --branch alt
+mev diff main alt                # compare timelines (also main@5, main#12)
+mev verify                       # snapshots + replay == full replay, on every branch
+mev export /tmp/movement.json && mev import /tmp/movement.json /tmp/movement-copy
 ```
 
-`sde help` lists every command. Add `--json` for machine-readable output. Other useful commands:
-`sde entity add --count 1000 …` (bulk, one commit), `sde batch inputs.jsonl` (apply many inputs
-atomically), and `sde fsck [--repair]` (file-level check and safe repair).
+`mev help` lists every command. Add `--json` for machine-readable output. Other useful commands:
+`mev entity add --count 1000 …` (bulk, one commit), `mev batch inputs.jsonl` (apply many inputs
+atomically), and `mev fsck [--repair]` (file-level check and safe repair).
 
 ## Performance benchmarks
 

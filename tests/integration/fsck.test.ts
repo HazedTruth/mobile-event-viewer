@@ -11,7 +11,7 @@ import type { EcsEngine } from '../../src/app/demo.js';
 import { playerEngine, runTicks } from '../fixtures/movement.js';
 
 function tempDir(t: { after: (fn: () => void) => void }): string {
-  const dir = mkdtempSync(join(tmpdir(), 'sde-fsck-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mev-fsck-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
