@@ -69,3 +69,7 @@ Scenarios live in `bench/scenarios.ts`. Their names are the comparison keys, so 
 | `docs/` | [Architecture](docs/ARCHITECTURE.md) and [Roadmap](docs/ROADMAP.md) |
 
 Requirements: Node.js ≥ 22.5 (the devcontainer uses `node:22`). The only dependencies are `typescript` and `@types/node`, both dev-only.
+
+## License
+
+[MIT](LICENSE)

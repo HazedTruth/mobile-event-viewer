@@ -4,6 +4,7 @@
   "description": "Mobile Event Viewer: event-first, snapshot-backed, branchable execution of stateful systems (ECS first).",
   "type": "module",
   "private": true,
+  "license": "MIT",
   "engines": {
     "node": ">=22.5"
   },
