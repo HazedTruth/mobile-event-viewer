@@ -1,13 +1,14 @@
 # Expansion Roadmap
 
-The v0.1 milestone covers Plan.md §9 phases 1–3 (project format, events, snapshots, replay,
+The v0.1–v0.2 milestones cover Plan.md §9 phases 1–3 (project format, events, snapshots, replay,
 branching, the ECS execution model) through a CLI. Each branch below can be used and tested
 on its own. For each one, the roadmap lists **where it plugs in**, **the first increment**, and
 **the acceptance test**, which is the Plan.md milestone turned into an automated test.
 
-Suggested order: **0 → A → B → C/D → E → G → F → H**. Phase 0 and A make the MVP usable by
-people. B and C/D show that the `ExecutionModel` contract holds for more than ECS, and they
-should happen before any large UI investment.
+Suggested order: **0 → Phases 4–5 (mobile app) → A → B → C/D → E → G → F → H**, matching
+Plan.md §9. Phase 0 finishes hardening the core. Phases 4–5 are the mobile-first app, which
+completes the base MVP. A deepens debugging on top of the app's timeline. B and C/D show that the
+`ExecutionModel` contract holds for more than ECS.
 
 ---
 
@@ -35,9 +36,29 @@ should happen before any large UI investment.
 | Cheaper event encoding | JSON serialization is about half of a tick's cost. Consider omitting `previous` from simulation `FieldSet` events, or a compact per-tick batch record |
 | Benchmarks for multi-branch memory | Add a scenario that tracks peak heap across many branches and long runs, and gate on it |
 
+## Phases 4–5 — Mobile app (MVP UI)
+
+Plan.md §9 Phase 4 (ECS editing interface) and Phase 5 (timeline and historical inspection).
+This is the mobile-first PWA that completes the base MVP (Plan.md §2: "a usable mobile-friendly
+ECS editor"). Everything it needs already exists in the core and is exercised by the CLI.
+
+* **Plugs into:** `Engine` (dispatch, batches, `state` at any point, `fork`, `updateDefinitions`),
+  `History` (ticks, branches, snapshots) and `diffJson`, the same calls `src/app/cli.ts` makes.
+* **First increment:**
+  * A small HTTP API in `src/app/server.ts` (Node `http`, no framework) over `Engine`.
+  * A React mobile-first PWA in `src/frontend/`. Screens: projects, components, entities,
+    systems, a run panel, and a **timeline scrubber** (state at any tick, branch tree, diff view).
+  * The WebSocket comes later, for live runs.
+* **Open decisions:** scope of the first release (viewer + run, or full editor), where the
+  engine runs (local server or in-browser with an IndexedDB store), and frontend tooling.
+* **Acceptance:** Playwright tests at a phone-sized viewport drive the Plan.md §2.7 checklist end
+  to end, and UI interactions respond in under 100 ms (Plan.md §8).
+
 ## A. Advanced simulation and debugging
 
 * **Plugs into:** `History` (already supports arbitrary points, forks and diffs) and `StepResult.trace`.
+  The Phase 5 timeline already shows state at any tick, branches and diffs; A adds the deeper
+  debugging on top (single-step, traces, breakpoints, multi-branch comparison).
 * **First increment:** `Engine.stepSystem()` to run a single system at a time; a per-system
   trace stored *separately* from canonical history (diagnostic, prunable); breakpoints as
   `Expr` predicates checked after each system; `compare(branches[], tick)`.
@@ -82,17 +103,14 @@ should happen before any large UI investment.
   withdrawals are rejected, successful commands emit events, queries don't modify state, and
   rebuilding projections gives identical read models.
 
-## E. Interactive UI modeling (and the first real UI)
+## E. Interactive UI modeling
 
-Two separate tracks:
-1. **App shell (do this first):** a small HTTP API in `src/app/server.ts` (Node `http`, no
-   framework) over `Engine`, plus a React mobile-first PWA in `src/frontend/`. Screens:
-   projects, components, entities, systems, a run panel, and a **timeline scrubber** (state at any
-   tick, branch tree, diff view). Playwright tests drive the §2.7 checklist. The WebSocket
-   comes later, for live runs.
-2. **UI as an execution model:** `src/models/ui/` with views, UI state, user events, bindings,
-   conditional rendering and effects (effects are recorded as command events so replay stays
-   deterministic).
+This branch is about modeling UIs **as an execution model**. The app's own mobile UI is
+[Phases 4–5](#phases-45--mobile-app-mvp-ui), not this branch.
+
+* **Plugs into:** a new `src/models/ui/` implementing `ExecutionModel`, with views, UI state, user
+  events, bindings, conditional rendering and effects (effects are recorded as command events so
+  replay stays deterministic). Previews render inside the Phase 4–5 app.
 * **Acceptance:** a login flow (`EmailChanged, PasswordChanged, LoginSubmitted, LoginSucceeded`)
   that reproduces the same UI state and rendered output from the initial state and that event sequence.
 
